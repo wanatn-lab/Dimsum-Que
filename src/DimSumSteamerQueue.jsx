@@ -149,34 +149,25 @@ export default function DimSumSteamerQueue() {
   }, [now, cloudPots, autoClosePotMutation]);
 
   // ---------- คิวรอ / เพิ่มโต๊ะ ----------
-  const addTable = async () => {
-    const table = numpadValue.trim();
-    if (!table) return;
-    const created = await runMutation(createPotMutation, {
-      potId: newId('p'),
-      table,
-      duration: isFixOrder ? RECOOK_DURATION : DEFAULT_DURATION,
-      isFix: isFixOrder,
-      isTakeaway: isTakeawayOrder,
-    });
-    if (!created) return;
-    setNumpadValue('');
-    setIsFixOrder(false); // รีเซ็ตกลับปกติ ต้องติ๊กใหม่ทุกครั้งถ้าโต๊ะถัดไปเป็นรายการแก้อีก
-    setIsTakeawayOrder(false);
-  };
-
-  // เพิ่มโต๊ะแบบยังไม่รู้เลขโต๊ะ -> เริ่มนึ่งไปก่อนได้เลย แล้วค่อยมาแก้เลขทีหลัง
-  const addUnspecifiedTable = async () => {
-    const created = await runMutation(createPotMutation, {
-      potId: newId('p'),
-      table: UNSPECIFIED_TABLE,
-      duration: isFixOrder ? RECOOK_DURATION : DEFAULT_DURATION,
-      isFix: isFixOrder,
-      isTakeaway: isTakeawayOrder,
-    });
-    if (!created) return;
-    setIsFixOrder(false);
-    setIsTakeawayOrder(false);
+  const [creating, setCreating] = useState(false);
+  const addTable = async (table) => {
+    if (!table || creating) return;
+    setCreating(true);
+    try {
+      const created = await runMutation(createPotMutation, {
+        potId: newId('p'),
+        table,
+        duration: isFixOrder ? RECOOK_DURATION : DEFAULT_DURATION,
+        isFix: isFixOrder,
+        isTakeaway: isTakeawayOrder,
+      });
+      if (!created) return;
+      if (table !== UNSPECIFIED_TABLE) setNumpadValue('');
+      setIsFixOrder(false);
+      setIsTakeawayOrder(false);
+    } finally {
+      setCreating(false);
+    }
   };
 
   const handleNumpadPress = (d) => {
@@ -256,8 +247,8 @@ export default function DimSumSteamerQueue() {
   const confirmEditTable = async () => {
     const newTable = editValue.trim();
     if (!newTable) return;
-    await runMutation(editTableMutation, { id: editingPotId, table: newTable });
-    closeEditTable();
+    const saved = await runMutation(editTableMutation, { id: editingPotId, table: newTable });
+    if (saved) closeEditTable();
   };
 
   // ---------- แบ่งกลุ่ม + เรียงลำดับ ----------
@@ -412,7 +403,7 @@ export default function DimSumSteamerQueue() {
         </div>
 
         {/* Numpad */}
-        {!isNumpadHidden && <div className="numpad-panel shrink-0 border-t-2 border-slate-800 p-4 bg-slate-900">
+        {!isNumpadHidden && <fieldset disabled={creating} aria-busy={creating} className="numpad-panel min-w-0 shrink-0 border-t-2 border-slate-800 p-4 bg-slate-900">
           <div className="mb-3">
             <div className="numpad-display bg-slate-800 rounded-lg px-4 py-3 text-3xl font-mono font-bold text-center border-2 border-slate-700 min-h-[56px] flex items-center justify-center">
               {numpadValue || <span className="text-slate-600 text-lg font-sans">ใส่หมายเลขโต๊ะ</span>}
@@ -460,7 +451,7 @@ export default function DimSumSteamerQueue() {
               0
             </button>
             <button
-              onClick={addTable}
+              onClick={() => addTable(numpadValue.trim())}
               disabled={!numpadValue.trim()}
               className="bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:bg-slate-800 disabled:text-slate-600 rounded-lg py-4 flex items-center justify-center border border-emerald-500 disabled:border-slate-700"
               aria-label="เพิ่มโต๊ะเข้าคิวรอ"
@@ -469,12 +460,12 @@ export default function DimSumSteamerQueue() {
             </button>
           </div>
           <button
-            onClick={addUnspecifiedTable}
+            onClick={() => addTable(UNSPECIFIED_TABLE)}
             className="unspecified-btn w-full mt-2 bg-slate-700 hover:bg-slate-600 active:bg-slate-800 border border-slate-600 rounded-lg py-2.5 text-xs font-semibold text-slate-300"
           >
             ไม่ระบุโต๊ะ (เริ่มนึ่งก่อน ใส่เลขทีหลัง)
           </button>
-        </div>
+        </fieldset>
         }
       </div>
 
@@ -925,7 +916,7 @@ export default function DimSumSteamerQueue() {
           .left-col {
             width: 36% !important;
             height: 100% !important;
-            overflow: hidden !important;
+            overflow-y: auto !important;
             border-bottom-width: 0 !important;
             border-right-width: 3px !important;
           }
@@ -942,7 +933,7 @@ export default function DimSumSteamerQueue() {
           .queue-list {
             flex: 1 1 auto !important;
             max-height: none !important;
-            min-height: 0 !important;
+            min-height: 45vh !important;
             overflow-y: auto !important;
             padding: 6px 10px !important;
             gap: 6px !important;
@@ -1024,6 +1015,29 @@ export default function DimSumSteamerQueue() {
           .steam-tile .timer-text {
             font-size: 1.2rem !important;
           }
+        }
+        .reserved-card { flex-shrink: 0; }
+
+        @media (any-hover: hover) and (any-pointer: fine) {
+          button:enabled, input[type=checkbox] { cursor: pointer; }
+          button:disabled { cursor: not-allowed; }
+          button:enabled:hover, .steam-tile.cursor-pointer:hover {
+            outline: 2px solid #ffffff99;
+            outline-offset: -2px;
+          }
+          .adjust-row button { min-width: 32px; min-height: 32px; }
+          .queue-list, .steam-grid-wrap { scrollbar-color: #64748b #0f172a; }
+        }
+        @media (any-pointer: fine) and (min-width: 768px) and (min-height: 501px) {
+          .left-col { min-width: 300px; }
+          .right-col { min-width: 0; }
+          .numpad-panel { padding: 10px !important; }
+          .numpad-panel > div:first-child { margin-bottom: 6px; }
+          .numpad-display { min-height: 40px !important; padding: 3px !important; font-size: 22px; }
+          .numpad-grid { gap: 5px !important; }
+          .numpad-grid button { padding: 4px 0 !important; min-height: 38px !important; }
+          .numpad-checkbox { margin-bottom: 4px !important; min-height: 24px !important; }
+          .unspecified-btn { padding: 7px 0 !important; }
         }
       `}</style>
     </div>
