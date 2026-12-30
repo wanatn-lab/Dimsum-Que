@@ -15,6 +15,7 @@ export default defineSchema({
     wasMoved: v.optional(v.boolean()),
   })
     .index("by_status", ["status"])
+    .index("by_potId", ["potId"])
     .index("by_reservedAt", ["reservedAt"]),
 
   history: defineTable({
@@ -30,4 +31,9 @@ export default defineSchema({
     servedAt: v.number(),
     cookSeconds: v.number(),
   }).index("by_servedAt", ["servedAt"]),
+
+  // รหัสคำสั่งที่บันทึกแล้ว — กันบันทึกซ้ำเมื่อเครื่องออฟไลน์ส่งคำสั่งเดิมอีกรอบ
+  ops: defineTable({
+    opId: v.string(),
+  }).index("by_opId", ["opId"]),
 });

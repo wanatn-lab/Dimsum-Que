@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { useQuery, useMutation } from 'convex/react';
-import { api } from '../convex/_generated/api';
+import { useOfflinePots } from './useOfflinePots.js';
 import { Hourglass, ChefHat, X, Delete, Plus, Play, Pencil, Repeat, History, ChevronDown, ChevronUp, Maximize, Minimize } from 'lucide-react';
 
-// Convex เป็น source of truth กลาง: useQuery จะอัปเดตทุกหน้าจอแบบ Real-time
+// Convex เป็น source of truth กลาง ส่วนการกดตอนไม่มีเน็ตเก็บไว้ในเครื่องแล้วซิงก์ทีหลัง (ดู useOfflinePots.js)
 
 const DEFAULT_DURATION = 600; // 10:00 เวลานึ่งเริ่มต้น ปรับได้ทีละรอบ
 const RECOOK_DURATION = 180; // 03:00 เวลาเริ่มต้นสำหรับรายการแก้/นึ่งซ้ำ
@@ -78,42 +77,9 @@ export default function DimSumSteamerQueue() {
   const [isNumpadHidden, setIsNumpadHidden] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [closeRequest, setCloseRequest] = useState(null);
-  const [mutationError, setMutationError] = useState('');
-  const autoClosePendingRef = useRef(new Set());
 
   const bounds = dayBounds(now);
-  const cloudPots = useQuery(api.pots.getPots);
-  const cloudHistory = useQuery(api.pots.getHistory, bounds);
-  const createPotMutation = useMutation(api.pots.createPot);
-  const adjustBasketsMutation = useMutation(api.pots.adjustBaskets);
-  const adjustDurationMutation = useMutation(api.pots.adjustDuration);
-  const startSteamingMutation = useMutation(api.pots.startSteaming);
-  const editTableMutation = useMutation(api.pots.editTable);
-  const removePotMutation = useMutation(api.pots.removePot);
-  const completePotMutation = useMutation(api.pots.completePot);
-  const autoClosePotMutation = useMutation(api.pots.autoClosePot);
-
-  const pots = (cloudPots || []).map(({ _id, _creationTime, potId, ...rest }) => ({
-    id: _id,
-    potId,
-    ...rest,
-  }));
-  const history = (cloudHistory || []).map(({ _id, _creationTime, potId, ...rest }) => ({
-    id: _id,
-    potId,
-    ...rest,
-  }));
-
-  const runMutation = async (mutation, args) => {
-    try {
-      setMutationError('');
-      return await mutation(args);
-    } catch (error) {
-      console.error(error);
-      setMutationError(error?.message || 'บันทึกข้อมูลไม่สำเร็จ ระบบจะลองใหม่เมื่ออินเทอร์เน็ตกลับมา');
-      return false;
-    }
-  };
+  const { pots, history, push, online, pending, error } = useOfflinePots(bounds);
 
   // ★ นาฬิกากลางตัวเดียว ขับทั้งหน้า — cleanup กัน timer ค้างตอน unmount
   useEffect(() => {
@@ -132,42 +98,30 @@ export default function DimSumSteamerQueue() {
     };
   }, []);
 
-  // เกินเวลา 40 นาที: ทุกเครื่องอาจเรียกพร้อมกันได้ แต่ mutation ตรวจสถานะใน transaction เดียว
+  // เกินเวลา 40 นาที: opId คงที่ต่อรายการ ทุกเครื่องส่งพร้อมกันก็บันทึกครั้งเดียว
   useEffect(() => {
-    const toClose = pots.filter((p) => {
-      if (p.status !== 'active' || !p.startedAt) return false;
-      const elapsed = Math.floor((now - p.startedAt) / 1000);
-      return elapsed - p.duration >= AUTO_CLOSE_OVERDUE_SECONDS;
+    pots.forEach((p) => {
+      if (p.status !== 'active' || !p.startedAt) return;
+      if (Math.floor((now - p.startedAt) / 1000) - p.duration >= AUTO_CLOSE_OVERDUE_SECONDS) {
+        push({ opId: `auto-${p.potId}`, type: 'autoClose', potId: p.potId });
+      }
     });
-    toClose.forEach((pot) => {
-      if (autoClosePendingRef.current.has(pot.id)) return;
-      autoClosePendingRef.current.add(pot.id);
-      runMutation(autoClosePotMutation, { id: pot.id }).finally(() => {
-        autoClosePendingRef.current.delete(pot.id);
-      });
-    });
-  }, [now, cloudPots, autoClosePotMutation]);
+  }, [now]);
 
   // ---------- คิวรอ / เพิ่มโต๊ะ ----------
-  const [creating, setCreating] = useState(false);
-  const addTable = async (table) => {
-    if (!table || creating) return;
-    setCreating(true);
-    try {
-      const created = await runMutation(createPotMutation, {
-        potId: newId('p'),
-        table,
-        duration: isFixOrder ? RECOOK_DURATION : DEFAULT_DURATION,
-        isFix: isFixOrder,
-        isTakeaway: isTakeawayOrder,
-      });
-      if (!created) return;
-      if (table !== UNSPECIFIED_TABLE) setNumpadValue('');
-      setIsFixOrder(false);
-      setIsTakeawayOrder(false);
-    } finally {
-      setCreating(false);
-    }
+  const addTable = (table) => {
+    if (!table) return;
+    push({
+      type: 'create',
+      potId: newId('p'),
+      table,
+      duration: isFixOrder ? RECOOK_DURATION : DEFAULT_DURATION,
+      isFix: isFixOrder,
+      isTakeaway: isTakeawayOrder,
+    });
+    if (table !== UNSPECIFIED_TABLE) setNumpadValue('');
+    setIsFixOrder(false);
+    setIsTakeawayOrder(false);
   };
 
   const handleNumpadPress = (d) => {
@@ -195,35 +149,20 @@ export default function DimSumSteamerQueue() {
     setCloseRequest({ id, type: 'cancel' });
   };
 
-  const adjustBaskets = (id, delta) => {
-    runMutation(adjustBasketsMutation, { id, delta });
-  };
+  const adjustBaskets = (id, delta) => push({ type: 'baskets', potId: id, delta });
 
-  const adjustDuration = (id, delta) => {
-    runMutation(adjustDurationMutation, { id, delta });
-  };
+  const adjustDuration = (id, delta) => push({ type: 'duration', potId: id, delta });
 
-  // mutation ทำงานแบบ transaction: สองเครื่องกดพร้อมกันจะเริ่มได้เพียงครั้งเดียว
-  const startSteaming = async (id) => {
-    const started = await runMutation(startSteamingMutation, { id });
-    if (!started) setMutationError('รายการนี้ถูกเริ่มนึ่งหรือยกเลิกจากอีกเครื่องแล้ว');
-  };
+  const startSteaming = (id) => push({ type: 'start', potId: id });
 
   const clearPot = (id, status) => {
     if (status !== 'green' && status !== 'red') return;
     setCloseRequest({ id, type: 'complete', status });
   };
 
-  const confirmClose = async () => {
+  const confirmClose = () => {
     if (!closeRequest) return;
-    const pot = pots.find((p) => p.id === closeRequest.id);
-    if (pot) {
-      if (closeRequest.type === 'complete') {
-        await runMutation(completePotMutation, { id: pot.id });
-      } else {
-        await runMutation(removePotMutation, { id: pot.id });
-      }
-    }
+    push({ type: closeRequest.type === 'complete' ? 'complete' : 'remove', potId: closeRequest.id });
     setCloseRequest(null);
   };
 
@@ -244,11 +183,11 @@ export default function DimSumSteamerQueue() {
 
   const handleEditBackspace = () => setEditValue((prev) => prev.slice(0, -1));
 
-  const confirmEditTable = async () => {
+  const confirmEditTable = () => {
     const newTable = editValue.trim();
     if (!newTable) return;
-    const saved = await runMutation(editTableMutation, { id: editingPotId, table: newTable });
-    if (saved) closeEditTable();
+    push({ type: 'table', potId: editingPotId, table: newTable });
+    closeEditTable();
   };
 
   // ---------- แบ่งกลุ่ม + เรียงลำดับ ----------
@@ -265,13 +204,14 @@ export default function DimSumSteamerQueue() {
 
   return (
     <div className="app-root w-full min-h-screen md:h-screen md:min-h-[640px] bg-slate-950 text-slate-100 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden select-none">
-      {(cloudPots === undefined || mutationError) && (
+      {(!online || error) && (
         <div
-          className={`fixed top-2 left-1/2 -translate-x-1/2 z-[70] rounded-full px-3 py-1.5 text-xs font-bold shadow-lg ${
-            mutationError ? 'bg-rose-600 text-white' : 'bg-amber-400 text-slate-950'
+          role="status"
+          className={`pointer-events-none fixed bottom-2 right-3 z-[70] whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold shadow-lg ${
+            error ? 'bg-rose-600 text-white' : 'bg-amber-400 text-slate-950'
           }`}
         >
-          {mutationError || 'กำลังเชื่อมต่อ Convex…'}
+          {error || `ออฟไลน์ — ใช้งานต่อได้${pending ? ` (รอส่ง ${pending} รายการ)` : ''}`}
         </div>
       )}
       {/* ===== ซ้าย: คิวรอ (เต็มความกว้างบนมือถือ, 30% บนจอใหญ่) ===== */}
@@ -403,7 +343,7 @@ export default function DimSumSteamerQueue() {
         </div>
 
         {/* Numpad */}
-        {!isNumpadHidden && <fieldset disabled={creating} aria-busy={creating} className="numpad-panel min-w-0 shrink-0 border-t-2 border-slate-800 p-4 bg-slate-900">
+        {!isNumpadHidden && <div className="numpad-panel min-w-0 shrink-0 border-t-2 border-slate-800 p-4 bg-slate-900">
           <div className="mb-3">
             <div className="numpad-display bg-slate-800 rounded-lg px-4 py-3 text-3xl font-mono font-bold text-center border-2 border-slate-700 min-h-[56px] flex items-center justify-center">
               {numpadValue || <span className="text-slate-600 text-lg font-sans">ใส่หมายเลขโต๊ะ</span>}
@@ -465,7 +405,7 @@ export default function DimSumSteamerQueue() {
           >
             ไม่ระบุโต๊ะ (เริ่มนึ่งก่อน ใส่เลขทีหลัง)
           </button>
-        </fieldset>
+        </div>
         }
       </div>
 
