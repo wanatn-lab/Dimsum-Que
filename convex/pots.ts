@@ -36,6 +36,7 @@ export const createPot = mutation({
   args: {
     potId: v.string(),
     table: v.string(),
+    baskets: v.optional(v.number()),
     duration: v.number(),
     isFix: v.boolean(),
     isTakeaway: v.boolean(),
@@ -47,7 +48,7 @@ export const createPot = mutation({
       potId: args.potId,
       status: "reserved",
       table,
-      baskets: 1,
+      baskets: clamp(Math.trunc(args.baskets ?? 1), MIN_BASKETS, MAX_BASKETS),
       duration: clamp(args.duration, MIN_DURATION, MAX_DURATION),
       reservedAt: Date.now(),
       isFix: args.isFix,

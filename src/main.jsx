@@ -1,4 +1,5 @@
 import './styles.css';
+import './theme.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { ConvexProvider, ConvexReactClient } from 'convex/react';
@@ -43,8 +44,8 @@ function Root() {
   );
 }
 
-// เก็บตัวหน้าเว็บไว้ในเครื่อง ให้เปิดได้แม้ไม่มีเน็ต (แอป Android ฝังไฟล์มาในตัวอยู่แล้ว)
-if (import.meta.env.PROD && 'serviceWorker' in navigator && location.hostname !== 'appassets.androidplatform.net') {
+// เก็บตัวหน้าเว็บไว้ในเครื่อง ให้เปิดได้แม้ไม่มีเน็ต (รวมถึงแอป Android ซึ่งเปิดหน้าเว็บนี้)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(console.error);
 }
 

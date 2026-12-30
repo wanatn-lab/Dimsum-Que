@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useOfflinePots } from './useOfflinePots.js';
-import { Hourglass, ChefHat, X, Delete, Plus, Play, Pencil, Repeat, History, ChevronDown, ChevronUp, Maximize, Minimize } from 'lucide-react';
+import { Hourglass, ChefHat, X, Delete, Play, Pencil, Repeat, History, ChevronDown, ChevronUp, Maximize, Minimize } from 'lucide-react';
 
 // Convex เป็น source of truth กลาง ส่วนการกดตอนไม่มีเน็ตเก็บไว้ในเครื่องแล้วซิงก์ทีหลัง (ดู useOfflinePots.js)
 
@@ -51,7 +51,8 @@ const STATUS_LABEL = {
 };
 
 function newId(prefix) {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return `${prefix}-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
 function tableLabel(table) {
@@ -67,10 +68,16 @@ function dayBounds(timestamp) {
 }
 
 export default function DimSumSteamerQueue() {
-  const [numpadValue, setNumpadValue] = useState('');
+  const [selectedTable, setSelectedTable] = useState('');
+  const [baskets, setBaskets] = useState(MIN_BASKETS);
+  const [customBaskets, setCustomBaskets] = useState(false);
+  const [showBasketKeypad, setShowBasketKeypad] = useState(false);
+  const [basketDigits, setBasketDigits] = useState('');
+  const basketCount = baskets;
+  const validBaskets = basketCount >= MIN_BASKETS && basketCount <= MAX_BASKETS;
   const [isFixOrder, setIsFixOrder] = useState(false); // ติ๊กตอนเพิ่มโต๊ะ = รายการแก้/นึ่งซ้ำ
   const [isTakeawayOrder, setIsTakeawayOrder] = useState(false); // ติ๊กตอนเพิ่มโต๊ะ = กลับบ้าน/ห่อกลับ
-  const [now, setNow] = useState(Date.now()); // ตัวขับ countdown
+  const [tick, setNow] = useState(Date.now()); // ตัวขับ countdown
   const [editingPotId, setEditingPotId] = useState(null); // id ของโต๊ะที่กำลังแก้ไขหมายเลข (modal)
   const [editValue, setEditValue] = useState('');
   const [showHistory, setShowHistory] = useState(false);
@@ -78,8 +85,7 @@ export default function DimSumSteamerQueue() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [closeRequest, setCloseRequest] = useState(null);
 
-  const bounds = dayBounds(now);
-  const { pots, history, push, online, pending, error } = useOfflinePots(bounds);
+  const { now, clockWrong, pots, history, push, online, pending, error } = useOfflinePots(tick, dayBounds);
 
   // ★ นาฬิกากลางตัวเดียว ขับทั้งหน้า — cleanup กัน timer ค้างตอน unmount
   useEffect(() => {
@@ -100,6 +106,7 @@ export default function DimSumSteamerQueue() {
 
   // เกินเวลา 40 นาที: opId คงที่ต่อรายการ ทุกเครื่องส่งพร้อมกันก็บันทึกครั้งเดียว
   useEffect(() => {
+    if (clockWrong) return;
     pots.forEach((p) => {
       if (p.status !== 'active' || !p.startedAt) return;
       if (Math.floor((now - p.startedAt) / 1000) - p.duration >= AUTO_CLOSE_OVERDUE_SECONDS) {
@@ -110,25 +117,23 @@ export default function DimSumSteamerQueue() {
 
   // ---------- คิวรอ / เพิ่มโต๊ะ ----------
   const addTable = (table) => {
-    if (!table) return;
+    if (!table || !validBaskets) return;
     push({
       type: 'create',
       potId: newId('p'),
       table,
+      baskets: basketCount,
       duration: isFixOrder ? RECOOK_DURATION : DEFAULT_DURATION,
       isFix: isFixOrder,
       isTakeaway: isTakeawayOrder,
     });
-    if (table !== UNSPECIFIED_TABLE) setNumpadValue('');
+    setSelectedTable('');
+    setBaskets(MIN_BASKETS);
+    setCustomBaskets(false);
+    setBasketDigits('');
     setIsFixOrder(false);
     setIsTakeawayOrder(false);
   };
-
-  const handleNumpadPress = (d) => {
-    setNumpadValue((prev) => (prev.length >= 4 ? prev : prev + d));
-  };
-
-  const handleBackspace = () => setNumpadValue((prev) => prev.slice(0, -1));
 
   const toggleFullscreen = async () => {
     try {
@@ -196,7 +201,7 @@ export default function DimSumSteamerQueue() {
   const active = pots
     .filter((p) => p.status === 'active')
     .map((p) => {
-      const elapsed = Math.floor((now - p.startedAt) / 1000);
+      const elapsed = Math.max(0, Math.floor((now - p.startedAt) / 1000));
       return { pot: p, elapsed, remaining: p.duration - elapsed };
     })
     .sort((a, b) => a.remaining - b.remaining);
@@ -204,18 +209,60 @@ export default function DimSumSteamerQueue() {
 
   return (
     <div className="app-root w-full min-h-screen md:h-screen md:min-h-[640px] bg-slate-950 text-slate-100 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden select-none">
-      {(!online || error) && (
+      {(!online || error || clockWrong) && (
         <div
           role="status"
           className={`pointer-events-none fixed bottom-2 right-3 z-[70] whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold shadow-lg ${
-            error ? 'bg-rose-600 text-white' : 'bg-amber-400 text-slate-950'
+            error || clockWrong ? 'bg-rose-600 text-white' : 'bg-amber-400 text-slate-950'
           }`}
         >
-          {error || `ออฟไลน์ — ใช้งานต่อได้${pending ? ` (รอส่ง ${pending} รายการ)` : ''}`}
+          {error || (clockWrong && 'วันเวลาเครื่องนี้ผิด — กรุณาตั้งวันเวลาใหม่') || `ออฟไลน์ — ใช้งานต่อได้${pending ? ` (รอส่ง ${pending} รายการ)` : ''}`}
         </div>
       )}
       {/* ===== ซ้าย: คิวรอ (เต็มความกว้างบนมือถือ, 30% บนจอใหญ่) ===== */}
-      <div className="left-col w-full md:w-[30%] md:h-full flex flex-col border-b-4 md:border-b-0 md:border-r-4 border-slate-800 bg-slate-900">
+      <div className={`left-col ${isNumpadHidden ? 'panel-hidden' : ''} w-full md:w-[30%] md:h-full flex flex-col border-b-4 md:border-b-0 md:border-r-4 border-slate-800 bg-slate-900`}>
+        {!isNumpadHidden && (
+          <div className="quick-order min-w-0 shrink-0 border-b-2 border-slate-800 bg-slate-900">
+            <div className="font-bold">เลือกโต๊ะ</div>
+            <div role="group" aria-label="เลือกโต๊ะ" className="quick-tables">
+              {Array.from({ length: 30 }, (_, index) => String(index + 1)).map((table) => (
+                <button key={table} className="quick-option" aria-pressed={selectedTable === table}
+                  aria-label={tableLabel(table)} onClick={() => setSelectedTable(table)}>
+                  {table.padStart(2, '0')}
+                </button>
+              ))}
+            </div>
+            <div className="font-bold">จำนวนเข่ง <span className="text-sm font-normal text-slate-400">({validBaskets ? basketCount : '–'} เข่ง)</span></div>
+            <div role="group" aria-label="จำนวนเข่ง" className="quick-baskets">
+              {[2, 5, 10, 12, 15, 20].map((count) => (
+                <button key={count} className="quick-option" aria-label={`${count} เข่ง`}
+                  aria-pressed={!customBaskets && baskets === count}
+                  onClick={() => { setBaskets(count); setCustomBaskets(false); }}>
+                  {count}
+                </button>
+              ))}
+              <button className="quick-option other-baskets" aria-expanded={showBasketKeypad}
+                onClick={() => {
+                  setBasketDigits(customBaskets ? String(basketCount) : '');
+                  setShowBasketKeypad(true);
+                }}>อื่น ๆ</button>
+            </div>
+            <div className="flex gap-4 text-sm">
+              <label className="flex items-center gap-2 text-purple-300">
+                <input type="checkbox" checked={isFixOrder} onChange={(e) => setIsFixOrder(e.target.checked)} /> นึ่งแก้
+              </label>
+              <label className="flex items-center gap-2 text-amber-200">
+                <input type="checkbox" checked={isTakeawayOrder} onChange={(e) => setIsTakeawayOrder(e.target.checked)} /> กลับบ้าน
+              </label>
+            </div>
+            <button className="quick-save" disabled={!selectedTable || !validBaskets}
+              onClick={() => addTable(selectedTable)}>
+              {selectedTable ? `เพิ่มคิวโต๊ะ ${selectedTable} · ${validBaskets ? basketCount : '–'} เข่ง` : 'เลือกโต๊ะเพื่อเพิ่มคิว'}
+            </button>
+            <button className="quick-option w-full" disabled={!validBaskets}
+              onClick={() => addTable(UNSPECIFIED_TABLE)}>เพิ่มคิวไม่ระบุโต๊ะ</button>
+          </div>
+        )}
         <div className="left-col-header px-5 py-4 border-b-2 border-slate-800 flex items-center gap-2 shrink-0">
           <Hourglass size={20} className="text-slate-400" />
           <h2 className="text-lg font-bold tracking-wide text-slate-200">คิวรอ</h2>
@@ -225,10 +272,10 @@ export default function DimSumSteamerQueue() {
           <button
             onClick={() => setIsNumpadHidden((hidden) => !hidden)}
             className="hide-keypad-btn flex items-center gap-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 active:bg-slate-600 px-2.5 py-2 rounded-lg border border-slate-700"
-            aria-label={isNumpadHidden ? 'แสดงแป้นตัวเลข' : 'ซ่อนแป้นตัวเลข'}
+            aria-label={isNumpadHidden ? 'แสดงแผงเพิ่มคิว' : 'ซ่อนแผงเพิ่มคิว'}
           >
             {isNumpadHidden ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-            {isNumpadHidden ? 'แสดงแป้น' : 'ซ่อนแป้น'}
+            {isNumpadHidden ? 'แสดงเพิ่มคิว' : 'ซ่อนเพิ่มคิว'}
           </button>
         </div>
         <p className="left-col-subtitle px-5 pt-3 text-[11px] text-slate-500">เรียงจากโต๊ะที่รอนานสุดไว้บนสุด</p>
@@ -238,11 +285,11 @@ export default function DimSumSteamerQueue() {
             <div className="text-slate-600 text-sm text-center mt-10">
               ยังไม่มีโต๊ะรอคิว
               <br />
-              เพิ่มหมายเลขโต๊ะด้านล่าง
+              เลือกหมายเลขโต๊ะจากแผงเพิ่มคิว
             </div>
           )}
           {reserved.map((pot, idx) => {
-            const waitSeconds = Math.floor((now - pot.reservedAt) / 1000);
+            const waitSeconds = Math.max(0, Math.floor((now - pot.reservedAt) / 1000));
             const isOverWait = waitSeconds > LONG_WAIT_WARNING;
             return (
               <div
@@ -284,6 +331,12 @@ export default function DimSumSteamerQueue() {
                     รอ {formatMMSS(waitSeconds)}
                   </span>
                 </div>
+                <button
+                  onClick={() => startSteaming(pot.id)}
+                  className="start-btn w-full bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 rounded-lg py-2 flex items-center justify-center gap-1.5 font-bold text-sm"
+                >
+                  <Play size={16} /> เริ่มนึ่ง
+                </button>
                 {idx === 0 && (
                   <span className="self-start text-[10px] font-bold tracking-wider bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-md -mt-1">
                     รอนานสุด
@@ -331,82 +384,12 @@ export default function DimSumSteamerQueue() {
                     </button>
                   </div>
                 </div>
-                <button
-                  onClick={() => startSteaming(pot.id)}
-                  className="start-btn w-full bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 rounded-lg py-2 flex items-center justify-center gap-1.5 font-bold text-sm"
-                >
-                  <Play size={16} /> เริ่มนึ่ง
-                </button>
               </div>
             );
           })}
         </div>
 
-        {/* Numpad */}
-        {!isNumpadHidden && <div className="numpad-panel min-w-0 shrink-0 border-t-2 border-slate-800 p-4 bg-slate-900">
-          <div className="mb-3">
-            <div className="numpad-display bg-slate-800 rounded-lg px-4 py-3 text-3xl font-mono font-bold text-center border-2 border-slate-700 min-h-[56px] flex items-center justify-center">
-              {numpadValue || <span className="text-slate-600 text-lg font-sans">ใส่หมายเลขโต๊ะ</span>}
-            </div>
-          </div>
-          <label className="numpad-checkbox flex items-center gap-2 mb-2 px-1 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={isFixOrder}
-              onChange={(e) => setIsFixOrder(e.target.checked)}
-              className="w-5 h-5 rounded accent-purple-500 cursor-pointer"
-            />
-            <span className="text-sm font-semibold text-purple-300">รายการแก้ (นึ่งซ้ำ)</span>
-          </label>
-          <label className="numpad-checkbox flex items-center gap-2 mb-3 px-1 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={isTakeawayOrder}
-              onChange={(e) => setIsTakeawayOrder(e.target.checked)}
-              className="w-5 h-5 rounded accent-[#8B5A2B] cursor-pointer"
-            />
-            <span className="text-sm font-semibold text-[#C89B6E]">กลับบ้าน (ห่อกลับ)</span>
-          </label>
-          <div className="numpad-grid grid grid-cols-3 gap-2">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-              <button
-                key={d}
-                onClick={() => handleNumpadPress(d)}
-                className="bg-slate-800 hover:bg-slate-700 active:bg-slate-600 rounded-lg py-4 text-xl font-bold border border-slate-700"
-              >
-                {d}
-              </button>
-            ))}
-            <button
-              onClick={handleBackspace}
-              className="bg-slate-800 hover:bg-slate-700 active:bg-slate-600 rounded-lg py-4 flex items-center justify-center border border-slate-700"
-              aria-label="ลบตัวเลข"
-            >
-              <Delete size={18} />
-            </button>
-            <button
-              onClick={() => handleNumpadPress('0')}
-              className="bg-slate-800 hover:bg-slate-700 active:bg-slate-600 rounded-lg py-4 text-xl font-bold border border-slate-700"
-            >
-              0
-            </button>
-            <button
-              onClick={() => addTable(numpadValue.trim())}
-              disabled={!numpadValue.trim()}
-              className="bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:bg-slate-800 disabled:text-slate-600 rounded-lg py-4 flex items-center justify-center border border-emerald-500 disabled:border-slate-700"
-              aria-label="เพิ่มโต๊ะเข้าคิวรอ"
-            >
-              <Plus size={18} />
-            </button>
-          </div>
-          <button
-            onClick={() => addTable(UNSPECIFIED_TABLE)}
-            className="unspecified-btn w-full mt-2 bg-slate-700 hover:bg-slate-600 active:bg-slate-800 border border-slate-600 rounded-lg py-2.5 text-xs font-semibold text-slate-300"
-          >
-            ไม่ระบุโต๊ะ (เริ่มนึ่งก่อน ใส่เลขทีหลัง)
-          </button>
-        </div>
-        }
+
       </div>
 
       {/* ===== ขวา: เตานึ่ง (เต็มความกว้างบนมือถือ, 70% บนจอใหญ่) ===== */}
@@ -654,6 +637,25 @@ export default function DimSumSteamerQueue() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {showBasketKeypad && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-3" onClick={() => setShowBasketKeypad(false)}>
+          <div className="w-full max-w-xs max-h-full overflow-auto rounded-xl bg-slate-900 p-4" role="dialog"
+            aria-modal="true" aria-label="ระบุจำนวนเข่ง" onClick={(e) => e.stopPropagation()}>
+            <p className="text-center font-bold">ระบุจำนวนเข่ง ({MIN_BASKETS}–{MAX_BASKETS})</p>
+            <p className="my-2 rounded-lg bg-slate-800 p-2 text-center text-2xl">{basketDigits || '–'}</p>
+            <div className="grid grid-cols-3 gap-2">
+              {'1234567890'.split('').map((digit) => (
+                <button key={digit} className="quick-option" onClick={() => setBasketDigits((value) => value.length < 2 ? value + digit : value)}>{digit}</button>
+              ))}
+              <button className="quick-option col-span-2" onClick={() => setBasketDigits((value) => value.slice(0, -1))}>ลบ</button>
+            </div>
+            <button className="quick-save" disabled={Number(basketDigits) < MIN_BASKETS || Number(basketDigits) > MAX_BASKETS}
+              onClick={() => { setBaskets(Number(basketDigits)); setCustomBaskets(true); setShowBasketKeypad(false); }}>ใช้จำนวนนี้</button>
+            <button className="quick-option w-full" onClick={() => setShowBasketKeypad(false)}>กลับ</button>
           </div>
         </div>
       )}
@@ -978,6 +980,54 @@ export default function DimSumSteamerQueue() {
           .numpad-grid button { padding: 4px 0 !important; min-height: 38px !important; }
           .numpad-checkbox { margin-bottom: 4px !important; min-height: 24px !important; }
           .unspecified-btn { padding: 7px 0 !important; }
+        }
+        .quick-order { display:grid; gap:6px; padding:12px; }
+        .quick-tables, .quick-baskets { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px; }
+        .quick-option { min-height:36px; border:1px solid #475569; border-radius:8px; background:#1e293b; font-weight:700; }
+        .quick-option[aria-pressed=true] { background:#174e89; border-color:#93c5fd; }
+        .other-baskets { grid-column:1 / -1; }
+        .quick-save { width:100%; min-height:40px; border-radius:8px; background:#047857; font-weight:700; margin-top:3px; }
+        .quick-save:disabled, .quick-option:disabled { opacity:.5; }
+        @media (min-width:768px) {
+          .left-col { width:34% !important; min-width:305px; overflow-y:auto !important; }
+          .right-col { flex:1; min-width:0; }
+          .queue-list { min-height:0 !important; }
+          .left-col-header { padding-block:8px !important; }
+          .left-col-subtitle { display:none; }
+        }
+        @media (min-width:768px) and (max-height:640px) {
+          .queue-list { min-height:145px !important; }
+        }
+        @media (orientation:landscape) and (max-height:500px) {
+          .left-col { overflow-y:auto !important; }
+          .queue-list { min-height:45vh !important; }
+        }
+        /* จอทีวีแนวนอน: เพิ่มคิว | คิวรอ | เตานึ่ง เห็นครบในจอเดียว */
+        @media (min-width:900px) and (orientation:landscape) {
+          .app-root { height:100vh !important; min-height:0 !important; overflow:hidden !important; }
+          .left-col { display:grid !important; width:56% !important; height:100% !important; overflow:hidden !important;
+            grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+          .left-col.panel-hidden { width:28% !important; grid-template-columns:minmax(0,1fr); }
+          .right-col { width:44% !important; flex:1; }
+          .quick-order { grid-column:1; grid-row:1 / -1; align-content:start; overflow-y:auto; min-height:0;
+            gap:5px; padding:8px; border-bottom-width:0; border-right:2px solid #1e293b; }
+          .quick-tables { gap:4px; }
+          .quick-baskets { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+          .quick-option { min-height:clamp(30px,6.2vh,52px); font-size:clamp(14px,2.6vh,20px); }
+          .other-baskets { grid-column:span 2; }
+          .quick-save { min-height:clamp(36px,7.5vh,60px); margin-top:0; }
+          .left-col-header { padding:8px !important; flex-wrap:wrap; }
+          .queue-list { grid-row:2; min-height:0 !important; max-height:none !important; padding:10px 10px !important; }
+          .left-col.panel-hidden .quick-order { display:none; }
+          .right-col-header { padding:8px 10px !important; gap:6px; }
+          .right-col-subtitle { display:none; }
+          .legend-row { width:100%; justify-content:flex-start !important; margin-left:0 !important; gap:8px; }
+          .steam-grid-wrap { padding:10px !important; min-height:0; overflow-y:auto; }
+          .steam-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px !important; }
+          .steam-tile { min-height:clamp(132px,25vh,220px) !important; }
+          .steam-tile .table-number { font-size:clamp(1.3rem,4.5vh,2.2rem) !important; }
+          .steam-tile .timer-text { font-size:clamp(2rem,7.5vh,3.6rem) !important; }
+          .steam-tile .status-text { font-size:clamp(.7rem,2.2vh,1rem) !important; letter-spacing:0 !important; }
         }
       `}</style>
     </div>

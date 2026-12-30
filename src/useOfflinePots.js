@@ -37,7 +37,7 @@ function replay(serverPots, serverHistory, ops) {
     if (op.type === 'create') {
       if (!pot) {
         pots = [...pots, {
-          potId: op.potId, status: 'reserved', table: op.table, baskets: 1, duration: op.duration,
+          potId: op.potId, status: 'reserved', table: op.table, baskets: op.baskets ?? 1, duration: op.duration,
           reservedAt: op.at, isFix: op.isFix, isTakeaway: op.isTakeaway, wasMoved: false,
         }];
       }
@@ -68,7 +68,12 @@ function replay(serverPots, serverHistory, ops) {
 
 const strip = ({ _id, _creationTime, ...rest }) => rest;
 
-export function useOfflinePots(bounds) {
+const CLOCK_TOLERANCE = 5 * 60 * 1000;
+
+export function useOfflinePots(rawNow, dayBounds) {
+  // นาฬิกาเครื่องช้าผิดปกติ (เช่น ทีวีรีเซ็ตวันที่) จะรู้ได้จากข้อมูลที่ "มาจากอนาคต"
+  const clockRef = useRef({ latest: 0, skew: 0 });
+  const bounds = dayBounds(rawNow + clockRef.current.skew);
   const cloudPots = useQuery(api.pots.getPots);
   const cloudHistory = useQuery(api.pots.getHistory, bounds);
   const applyMutation = useMutation(api.sync.apply);
@@ -126,14 +131,29 @@ export function useOfflinePots(bounds) {
   const push = (op) => {
     const opId = op.opId || `o-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     if (outboxRef.current.some((o) => o.opId === opId)) return;
-    writeOutbox([...outboxRef.current, { ...op, opId, at: Date.now() }]);
+    writeOutbox([...outboxRef.current, { ...op, opId, at: Date.now() + clockRef.current.skew }]);
   };
 
   const serverPots = cloudPots === undefined ? cachedPots : cloudPots.map(strip);
   const serverHistory = cloudHistory === undefined ? cachedHistory : cloudHistory.map(strip);
   const view = replay(serverPots, serverHistory, outbox);
 
+  const latest = Math.max(
+    0,
+    ...view.pots.map((p) => p.startedAt || p.reservedAt),
+    ...view.history.map((x) => x.servedAt),
+  );
+  const clock = clockRef.current;
+  if (latest !== clock.latest) {
+    clock.latest = latest;
+    clock.skew = latest - Date.now() > CLOCK_TOLERANCE ? latest - Date.now() : 0;
+  } else if (Date.now() >= latest - CLOCK_TOLERANCE) {
+    clock.skew = 0;
+  }
+
   return {
+    now: rawNow + clock.skew,
+    clockWrong: clock.skew > 0,
     pots: view.pots.map((p) => ({ ...p, id: p.potId })),
     history: view.history
       .filter((h) => h.servedAt >= bounds.dayStart && h.servedAt < bounds.dayEnd)

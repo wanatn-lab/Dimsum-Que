@@ -1,0 +1,44 @@
+/* ธีมแดง-ขาว-ทอง สำหรับจอหน้าร้าน (พนักงานอ่านง่าย) */
+.app-root,.right-col,.steam-grid-wrap{background:#eef2f7!important;color:#0f172a!important}
+.left-col,.quick-order,.queue-list,.left-col-header,.right-col-header{background:#fff!important;color:#0f172a!important;border-color:#64748b!important}
+.left-col *:not(.quick-save):not(.start-btn):not(.start-btn *),.right-col-header *{color:#0f172a!important}
+.queue-list div{background-color:#fff!important}
+.quick-option,.right-col-header button,.left-col-header button,.queue-list button:not(.start-btn){background:#fff!important;border:2px solid #1e293b!important;font-weight:800!important}
+.quick-option{font-size:clamp(17px,3.1vh,22px)!important;min-height:clamp(34px,6.7vh,48px)!important;color:#5c0a12!important}
+.quick-baskets .quick-option{background:#fef3c7!important}
+.quick-option[aria-pressed=true]{background:#1d4ed8!important;color:#fff!important;border-color:#1d4ed8!important;box-shadow:0 0 0 3px #facc15}
+.quick-order h2,.quick-order h3,.quick-order p,.quick-order label{font-size:18px!important;font-weight:800!important}
+.quick-order input[type=checkbox]{width:24px;height:24px}
+.quick-save{background:#15803d!important;color:#fff!important;font-size:20px!important;opacity:1!important}
+.quick-save:disabled{background:#cbd5e1!important;color:#334155!important}
+.start-btn{background:#15803d!important;font-size:20px!important;min-height:48px}
+.start-btn,.start-btn *{color:#fff!important}
+.queue-list>*>div:first-of-type,.queue-list [class*=rounded-2xl]{border-color:#1e293b!important}
+.steam-tile{border-width:4px!important;border-color:#0f172a!important}
+.right-col-header span,.left-col-header span{font-size:16px!important}
+.right-col-header [class*=bg-slate-8],.left-col-header [class*=bg-slate-8]{background:#e2e8f0!important;font-weight:800}
+.steam-tile{min-height:200px!important}.steam-tile .timer-text{line-height:1.15!important}.steam-tile .status-text{font-size:20px!important}
+.app-root,.right-col,.steam-grid-wrap{background:#fbf6ec!important}
+.quick-order{background:#fffdf8!important}
+.queue-list{background:#fbf6ec!important}
+.left-col,.quick-order,.left-col-header,.right-col-header,.queue-list{border-color:#d4a72c!important}
+.left-col-header,.right-col-header{background:#9f1239!important;background-color:#9b111e!important;border-bottom:4px solid #d4a72c!important}
+.left-col .left-col-header *,.right-col-header *{color:#fff!important}
+.left-col-header button,.right-col-header button{background:#7f0d18!important;border:2px solid #e8c25a!important}
+.right-col-header [class*=bg-slate-8],.left-col-header [class*=bg-slate-8]{background:#e8c25a!important}
+.right-col-header span[class*=bg-slate-8],.left-col .left-col-header span[class*=bg-slate-8]{color:#4a0a10!important}
+.quick-order h2,.quick-order h3,.quick-order p{color:#9b111e!important}
+.quick-option,.queue-list button:not(.start-btn){background:#fff!important;border:2px solid #b8860b!important}
+.left-col .quick-order .quick-option{color:#5c0a12!important}
+.quick-baskets .quick-option{background:#fbeabb!important}
+.left-col .quick-order .quick-option[aria-pressed=true]{background:#b3121f!important;color:#fff!important;border-color:#e8c25a!important;box-shadow:0 0 0 3px #e8c25a}
+.quick-save,.start-btn{background:#b3121f!important;border:3px solid #e8c25a!important}
+.quick-save:disabled{background:#eadfca!important;border-color:#d8c8a4!important;color:#6b5b45!important}
+.queue-list [class*=rounded-2xl],.queue-list [class*=rounded-xl]{border-color:#d4a72c!important}
+.steam-tile{border-color:#d4a72c!important}
+html body #root .app-root .left-col-header, html body #root .app-root .left-col-header *, html body #root .app-root .right-col-header, html body #root .app-root .right-col-header *{color:#fff!important}
+html body #root .app-root .left-col-header button, html body #root .app-root .right-col-header button{background:#6e0b14!important;border:2px solid #e8c25a!important}
+html body #root .app-root .left-col-header span[class*=bg-slate-8], html body #root .app-root .right-col-header span[class*=bg-slate-8]{background:#f3d98a!important;color:#4a0a10!important}
+.quick-option[aria-pressed=true]{color:#fff!important}
+/* หน้าต่างป๊อปอัปพื้นเข้ม ใช้ตัวหนังสือขาว */
+.app-root .fixed.inset-0{color:#fff}

@@ -4,10 +4,11 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.view.*;
 import android.webkit.*;
-import java.io.IOException;
 
 public class MainActivity extends Activity {
-    private static final String HOST = "appassets.androidplatform.net";
+    // หน้าจอโหลดจากเว็บ อัปเดตได้โดยไม่ต้องลง APK ใหม่ (ไม่มีเน็ตใช้ชุดที่เก็บไว้ในเครื่อง)
+    private static final String HOST = "dimsumque.wanat-n.workers.dev";
+    private static final String HOME = "https://" + HOST + "/";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -26,16 +27,21 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 return true;
             }
-            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
-                if (!HOST.equals(req.getUrl().getHost())) return null;
-                String path = req.getUrl().getPath().substring(1);
-                String mime = path.endsWith(".js") ? "text/javascript" :
-                        path.endsWith(".css") ? "text/css" : "text/html";
-                try {
-                    return new WebResourceResponse(mime, "UTF-8", getAssets().open(path));
-                } catch (IOException e) {
-                    return new WebResourceResponse(mime, "UTF-8", null);
-                }
+            @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
+                if (req.isForMainFrame()) fail(view, error.getDescription() + " (" + error.getErrorCode() + ")");
+            }
+            @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, android.net.http.SslError error) {
+                handler.cancel();
+                if (error.getUrl().startsWith(HOME)) fail(view, "SSL " + error.getPrimaryError() + " (check date/time)");
+            }
+            private final Runnable retry = () -> web.loadUrl(HOME);
+            private void fail(WebView view, String why) {
+                String now = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.US).format(new java.util.Date());
+                view.loadDataWithBaseURL(null, "<body style='font:24px sans-serif;text-align:center;padding:12% 24px'>"
+                        + "<p>เปิดหน้าเว็บไม่ได้ กำลังลองใหม่...</p><p>สาเหตุ: " + why + "</p>"
+                        + "<p>วันเวลาเครื่อง: " + now + "</p><p>" + HOST + "</p></body>", "text/html", "UTF-8", null);
+                view.removeCallbacks(retry);
+                view.postDelayed(retry, 10000);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -52,6 +58,6 @@ public class MainActivity extends Activity {
                 web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
             }
         });
-        web.loadUrl("https://" + HOST + "/index.html");
+        web.loadUrl(HOME);
     }
 }
