@@ -42,3 +42,34 @@ html body #root .app-root .left-col-header span[class*=bg-slate-8], html body #r
 .quick-option[aria-pressed=true]{color:#fff!important}
 /* หน้าต่างป๊อปอัปพื้นเข้ม ใช้ตัวหนังสือขาว */
 .app-root .fixed.inset-0{color:#fff}
+
+/* การ์ดเตานึ่งแบบเข่งไม้ไผ่ */
+.steam-grid-wrap{background:repeating-linear-gradient(90deg,#f3e4c8 0 26px,#efdcbc 26px 28px)!important;padding:22px!important}
+.app-root .steam-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:22px!important;padding:6px}
+.app-root .steam-tile{border-radius:50%!important;aspect-ratio:1;width:100%;max-width:250px;justify-self:center;min-height:0!important;border:0!important;
+  box-shadow:0 0 0 7px #e9c58a,0 0 0 10px #9a6428,0 0 0 16px #d9a860,0 0 0 18px #7a4a18,0 14px 22px 16px rgba(80,40,0,.22)!important}
+@media (orientation:portrait){.app-root .steam-grid{grid-template-columns:minmax(0,1fr)!important}}
+.quick-order .quick-option{border-radius:999px!important;box-shadow:0 2px 0 #a8742f}
+.quick-save,.start-btn{border-radius:999px!important}
+html body #root .app-root .left-col-header,html body #root .app-root .right-col-header{background:linear-gradient(#5a3514,#3f240c)!important;border-bottom:5px solid #c8964a!important}
+html body #root .app-root .left-col-header button,html body #root .app-root .right-col-header button{background:#2e1a08!important}
+/* สีตามสถานะ (การ์ดและจุดสีด้านบน) */
+.app-root .right-col .bg-sky-600{background-color:#fff8e6!important}
+.app-root .steam-tile.bg-sky-600,.app-root .steam-tile.bg-sky-600>div,.app-root .steam-tile.bg-sky-600>div *{color:#3f1d05!important}
+.app-root .right-col .bg-amber-500{background-color:#ffd60a!important}
+.app-root .steam-tile.bg-amber-500,.app-root .steam-tile.bg-amber-500>div,.app-root .steam-tile.bg-amber-500>div *{color:#111!important}
+.app-root .right-col .bg-emerald-600{background-color:#15803d!important}
+.app-root .steam-tile.bg-emerald-600,.app-root .steam-tile.bg-emerald-600>div,.app-root .steam-tile.bg-emerald-600>div *{color:#fff!important}
+.app-root .right-col .bg-rose-600{background-color:#d90f1e!important}
+.app-root .steam-tile.bg-rose-600,.app-root .steam-tile.bg-rose-600>div,.app-root .steam-tile.bg-rose-600>div *{color:#fff!important}
+.app-root .right-col .bg-purple-600{background-color:#7e22ce!important}
+.app-root .steam-tile.bg-purple-600,.app-root .steam-tile.bg-purple-600>div,.app-root .steam-tile.bg-purple-600>div *{color:#fff!important}
+.app-root .right-col .bg-\[\#8B5A2B\]{background-color:#1d4ed8!important}
+.app-root .steam-tile.bg-\[\#8B5A2B\],.app-root .steam-tile.bg-\[\#8B5A2B\]>div,.app-root .steam-tile.bg-\[\#8B5A2B\]>div *{color:#fff!important}
+.app-root .legend-row span{box-shadow:none}
+.app-root .steam-grid-wrap .steam-grid button,.app-root .steam-grid-wrap .steam-grid button *{color:#fff!important}
+.app-root .steam-grid-wrap{padding:30px 26px!important}
+.app-root .steam-grid{gap:28px!important}
+/* เกินเวลา: ให้ยังกะพริบเหมือนเดิม (เงาขอบเข่งทับเอฟเฟกต์เดิม) */
+.app-root .steam-tile.pulse-red{animation:overdue 1.4s ease-in-out infinite}
+@keyframes overdue{50%{filter:brightness(1.35)}}

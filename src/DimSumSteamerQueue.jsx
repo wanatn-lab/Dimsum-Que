@@ -55,6 +55,9 @@ function newId(prefix) {
   return `${prefix}-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
+// โต๊ะในร้าน: 0, 1, 3 ถึง 30 (ร้านไม่มีโต๊ะ 2)
+const TABLE_NUMBERS = ['0', '1', ...Array.from({ length: 28 }, (_, i) => String(i + 3))];
+
 function tableLabel(table) {
   return table === UNSPECIFIED_TABLE ? UNSPECIFIED_TABLE : `โต๊ะ ${table}`;
 }
@@ -225,7 +228,7 @@ export default function DimSumSteamerQueue() {
           <div className="quick-order min-w-0 shrink-0 border-b-2 border-slate-800 bg-slate-900">
             <div className="font-bold">เลือกโต๊ะ</div>
             <div role="group" aria-label="เลือกโต๊ะ" className="quick-tables">
-              {Array.from({ length: 30 }, (_, index) => String(index + 1)).map((table) => (
+              {TABLE_NUMBERS.map((table) => (
                 <button key={table} className="quick-option" aria-pressed={selectedTable === table}
                   aria-label={tableLabel(table)} onClick={() => setSelectedTable(table)}>
                   {table.padStart(2, '0')}
